@@ -43,6 +43,15 @@ class BetterNavigatorExtension extends Extension
     private static $static_cache_support = true;
 
     /**
+     * On statically published pages, also return the Environment Awareness label
+     * (jonom/silverstripe-environment-awareness) with the navigator the loader fetches.
+     * The label's own template decides who sees it (CMS users, SS_ENVIRONMENT_LABEL set).
+     * @config
+     * @var bool
+     */
+    private static $static_environment_awareness = true;
+
+    /**
      * User agent sent by the static publisher when it builds pages
      * @config
      * @var string
@@ -125,6 +134,13 @@ class BetterNavigatorExtension extends Extension
         }
 
         $html = $this->generateNavigator((bool)$request->getVar('cached'))->getValue();
+        if ($this->owner->config()->get('static_environment_awareness')
+            && ModuleLoader::inst()->getManifest()->moduleExists('jonom/silverstripe-environment-awareness')
+        ) {
+            $html .= ArrayData::create([])
+                ->renderWith(['type' => 'Includes', 'JonoM\\EnvironmentAwareness\\BetterNavigator_Environment'])
+                ->getValue();
+        }
         $response->addHeader('Content-Type', 'application/json');
         $response->setBody(json_encode(['html' => $html]));
 
