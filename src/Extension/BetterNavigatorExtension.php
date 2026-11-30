@@ -158,7 +158,10 @@ class BetterNavigatorExtension extends Extension
         }
         $agent = $this->owner->config()->get('static_publisher_user_agent');
 
-        return $agent && ($_SERVER['HTTP_USER_AGENT'] ?? '') === $agent;
+        // The static publisher sets the agent on the request it builds, not in $_SERVER
+        $request = $this->owner->getRequest();
+
+        return $agent && $request && $request->getHeader('User-Agent') === $agent;
     }
 
     /**
