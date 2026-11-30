@@ -12,6 +12,8 @@ use SilverStripe\Core\Convert;
 use SilverStripe\Core\Config\Config;
 use SilverStripe\Core\Manifest\ModuleLoader;
 use SilverStripe\Core\Extension;
+use SilverStripe\Core\Injector\Injector;
+use SilverStripe\Security\SecurityToken;
 use SilverStripe\Security\LogoutForm;
 use SilverStripe\Security\Member;
 use SilverStripe\Security\Permission;
@@ -60,7 +62,15 @@ class BetterNavigatorExtension extends Extension
 
     private static $allowed_actions = [
         'betternavigator',
+        'betternavigatorregeneratecache',
     ];
+
+    /**
+     * Static publisher service and extension (silverstripe/staticpublishqueue), referenced by name
+     * so the module stays optional
+     */
+    private const STATIC_PUBLISHER = 'SilverStripe\\StaticPublishQueue\\Publisher';
+    private const PUBLISHABLE_EXTENSION = 'SilverStripe\\StaticPublishQueue\\Extension\\Publishable\\PublishableSiteTree';
 
     /**
      * Extensions are singleton, so any cached results need to use a unique key
@@ -145,6 +155,74 @@ class BetterNavigatorExtension extends Extension
         $response->setBody(json_encode(['html' => $html]));
 
         return $response;
+    }
+
+    /**
+     * Rebuilds the static cache file for this page, then shows the cached copy.
+     * Needs edit permission on the page and a valid security token.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function betternavigatorregeneratecache(HTTPRequest $request)
+    {
+        $page = $this->owner->dataRecord;
+        if (!$this->isCacheable() || !$page->canEdit() || !SecurityToken::inst()->checkRequest($request)) {
+            return $this->owner->httpError(403);
+        }
+
+        $url = $this->cachedURL();
+        // Build as an anonymous visitor on the live stage, as the static publisher's queue would
+        Member::actAs(null, function () use ($url) {
+            Versioned::withVersionedMode(function () use ($url) {
+                Versioned::set_stage(Versioned::LIVE);
+                Injector::inst()->get(self::STATIC_PUBLISHER)->publishURL($url, true);
+            });
+        });
+
+        return $this->owner->redirect($url);
+    }
+
+    /**
+     * Can this page be statically published?
+     * @return bool
+     */
+    private function isCacheable()
+    {
+        return $this->isAPage()
+            && class_exists(self::PUBLISHABLE_EXTENSION)
+            && $this->owner->dataRecord->hasExtension(self::PUBLISHABLE_EXTENSION);
+    }
+
+    /**
+     * URL the static cache serves this page from: the live URL without a stage parameter
+     * @return string
+     */
+    private function cachedURL()
+    {
+        return $this->owner->dataRecord->AbsoluteLink();
+    }
+
+    /**
+     * Is there a static cache file for this page?
+     * @return bool
+     */
+    private function hasCachedCopy()
+    {
+        if (!$this->isCacheable() || !function_exists('SilverStripe\\StaticPublishQueue\\URLtoPath')) {
+            return false;
+        }
+        $publisher = Injector::inst()->get(self::STATIC_PUBLISHER);
+        if (!method_exists($publisher, 'getDestPath')) {
+            return false;
+        }
+        $path = \SilverStripe\StaticPublishQueue\URLtoPath(
+            $this->cachedURL(),
+            BASE_URL,
+            Config::inst()->get('SilverStripe\\StaticPublishQueue\\Publisher\\FilesystemPublisher', 'domain_based_caching')
+        );
+
+        return $path && file_exists($publisher->getDestPath() . DIRECTORY_SEPARATOR . $path . '.html');
     }
 
     /**
@@ -275,6 +353,12 @@ class BetterNavigatorExtension extends Extension
             'LogoutForm' => $logoutForm,
             'EditLink' => $editLink,
             'CmsLinkTarget' => $this->owner->config()->get('cms_link_target'),
+            'CachedLink' => !$cached && $this->hasCachedCopy() ? $this->cachedURL() : null,
+            'RegenerateCacheLink' => $this->isCacheable() && $this->owner->dataRecord->canEdit()
+                ? SecurityToken::inst()->addToUrl(
+                    Controller::join_links($this->owner->Link(), 'betternavigatorregeneratecache')
+                )
+                : null,
             'Mode' => Director::get_environment_type(),
             'IsDeveloper' => $isDeveloper,
             'ScriptUrl' => $bnModule->getResource('javascript/betternavigator.js')->getURL(),

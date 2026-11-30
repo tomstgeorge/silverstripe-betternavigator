@@ -14,6 +14,8 @@ en:
     VIEW_LIVE_LABEL: 'View live'
     NOT_YET_PUBLISHED_LABEL: 'Not yet published'
     VIEW_DRAFT_LABEL: 'View draft'
+    VIEW_CACHED_LABEL: 'View cached'
+    REGENERATE_CACHE_LABEL: 'Regenerate cache'
     DELETED_FROM_DRAFT_SITE_LABEL: 'Deleted from draft site'
     EDIT_IN_CMS_LABEL: 'Edit in CMS'
     LOG_OUT_LABEL: 'Log out'
