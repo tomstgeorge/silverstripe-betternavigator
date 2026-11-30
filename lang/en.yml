@@ -2,6 +2,7 @@ en:
   JonoM\BetterNavigator:
     VIEWING_LIVE: 'Live'
     VIEWING_DRAFT: 'Draft'
+    VIEWING_CACHED: 'Cached'
     VIEWING_ARCHIVED: 'Archived'
 
     ARIA_MENU_LABEL: 'Tool menu'

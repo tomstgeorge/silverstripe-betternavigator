@@ -21,6 +21,8 @@ $liveColor: #06ad18;
 $liveBgColor: #068913;
 $stageColor: #e6674b;
 $stageBgColor: #d73f1d;
+$cachedColor: #e0a800;
+$cachedBgColor: #b88a00;
 $archiveColor: #6f6f6f;
 $archiveBgColor: #6f6f6f;
 
@@ -242,6 +244,22 @@ $archiveBgColor: #6f6f6f;
 
         &:focus-visible {
             outline: 3px solid mix($black, $liveColor, 10%);
+        }
+    }
+
+    &.Cached {
+        background: $cachedColor;
+
+        .status-text {
+            background: $cachedBgColor;
+        }
+
+        &:hover {
+            background: mix($black, $cachedColor, 5%);
+        }
+
+        &:focus-visible {
+            outline: 3px solid mix($black, $cachedColor, 10%);
         }
     }
 

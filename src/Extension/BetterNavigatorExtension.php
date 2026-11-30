@@ -6,7 +6,9 @@ use SilverStripe\Admin\Navigator\SilverStripeNavigator;
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Control\Controller;
 use SilverStripe\Control\Director;
+use SilverStripe\Control\HTTPRequest;
 use SilverStripe\Control\HTTPResponse;
+use SilverStripe\Core\Convert;
 use SilverStripe\Core\Config\Config;
 use SilverStripe\Core\Manifest\ModuleLoader;
 use SilverStripe\Core\Extension;
@@ -32,6 +34,26 @@ class BetterNavigatorExtension extends Extension
     private static $cms_link_target = '_blank';
 
     /**
+     * Allow the navigator to be added to statically published pages (e.g. silverstripe/staticpublishqueue).
+     * When a static build is detected a small loader script is injected instead of the navigator.
+     * The loader fetches the real navigator for the current viewer from the betternavigator action.
+     * @config
+     * @var bool
+     */
+    private static $static_cache_support = true;
+
+    /**
+     * User agent sent by the static publisher when it builds pages
+     * @config
+     * @var string
+     */
+    private static $static_publisher_user_agent = 'silverstripe/staticpublishqueue';
+
+    private static $allowed_actions = [
+        'betternavigator',
+    ];
+
+    /**
      * Extensions are singleton, so any cached results need to use a unique key
      */
     private $shouldDisplay = [];
@@ -51,12 +73,23 @@ class BetterNavigatorExtension extends Extension
         $isHtmlResponse = $result instanceof DBHTMLText ||
             $result instanceof HTTPResponse && strpos($result->getHeader('content-type'), 'text/html') !== false;
 
-        if (!$isHtmlResponse || !$this->shouldDisplay()) {
+        if (!$isHtmlResponse) {
+            return $result;
+        }
+
+        if ($this->isStaticBuild()) {
+            // Static pages are built without a user, so add a loader that fetches the navigator for the viewer
+            if (!$this->owner->showBetterNavigator()) {
+                return $result;
+            }
+            $navigatorHTML = $this->generateStaticLoader();
+        } elseif ($this->shouldDisplay()) {
+            $navigatorHTML = $this->generateNavigator()->getValue();
+        } else {
             return $result;
         }
 
         $html = $result instanceof DBHTMLText ? $result->getValue() : $result->getBody();
-        $navigatorHTML = $this->generateNavigator()->getValue();
 
         // Inject the NavigatorHTML before the closing </body> tag
         $html = preg_replace(
@@ -74,6 +107,62 @@ class BetterNavigatorExtension extends Extension
     }
 
     /**
+     * Returns the navigator for the current viewer as JSON, for pages that were served from a static cache.
+     * Responds with 204 and no body if the viewer shouldn't see the navigator.
+     *
+     * @param HTTPRequest $request
+     * @return HTTPResponse
+     */
+    public function betternavigator(HTTPRequest $request)
+    {
+        $response = HTTPResponse::create();
+        // The response depends on who is logged in, so it must never be cached
+        $response->addHeader('Cache-Control', 'no-store, private');
+        $response->addHeader('Vary', 'Cookie');
+
+        if (!$this->owner->config()->get('static_cache_support') || !$this->shouldDisplay()) {
+            return $response->setStatusCode(204);
+        }
+
+        $html = $this->generateNavigator((bool)$request->getVar('cached'))->getValue();
+        $response->addHeader('Content-Type', 'application/json');
+        $response->setBody(json_encode(['html' => $html]));
+
+        return $response;
+    }
+
+    /**
+     * Is the current request the static publisher building a page?
+     * @return bool
+     */
+    private function isStaticBuild()
+    {
+        if (!$this->owner->config()->get('static_cache_support')) {
+            return false;
+        }
+        $agent = $this->owner->config()->get('static_publisher_user_agent');
+
+        return $agent && ($_SERVER['HTTP_USER_AGENT'] ?? '') === $agent;
+    }
+
+    /**
+     * Markup baked into static pages. Contains no user specific information.
+     * @return string
+     */
+    private function generateStaticLoader()
+    {
+        $bnModule = ModuleLoader::getModule('jonom/silverstripe-betternavigator');
+        $loaderUrl = $bnModule->getResource('javascript/betternavigator-static.js')->getURL();
+        $fragmentUrl = Controller::join_links($this->owner->Link(), 'betternavigator', '?cached=1');
+
+        return sprintf(
+            '<script src="%s" data-better-navigator-url="%s" async></script>',
+            Convert::raw2att($loaderUrl),
+            Convert::raw2att($fragmentUrl)
+        );
+    }
+
+    /**
      * Override on a per-controller basis to add custom logic
      * @return bool
      */
@@ -86,9 +175,10 @@ class BetterNavigatorExtension extends Extension
      * Provides a front-end utility menu with administrative functions and developer tools
      * Relies on SilverStripeNavigator
      *
+     * @param bool $cached The page the user is looking at was served from a static cache
      * @return DBHTMLText
      */
-    private function generateNavigator()
+    private function generateNavigator($cached = false)
     {
         // Get SilverStripeNavigator links & stage info (CMS/Stage/Live/Archive)
         $nav = [];
@@ -119,6 +209,15 @@ class BetterNavigatorExtension extends Extension
                     $viewingTitle = _t('JonoM\BetterNavigator.VIEWING_ARCHIVED', 'Archived');
                 }
             }
+        }
+
+        // A statically cached page is a copy of the live page, but it's useful to see the difference
+        if ($cached) {
+            if (isset($nav['LiveLink'])) {
+                $nav['LiveLink']['Active'] = false; // Offer a link to the uncached live page
+            }
+            $viewing = 'Cached';
+            $viewingTitle = _t('JonoM\BetterNavigator.VIEWING_CACHED', 'Cached');
         }
 
         // Only show edit link if user has CMS access

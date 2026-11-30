@@ -254,6 +254,18 @@
 #BetterNavigatorStatus.Live:focus-visible {
   outline: 3px solid #059c16;
 }
+#BetterNavigatorStatus.Cached {
+  background: #e0a800;
+}
+#BetterNavigatorStatus.Cached .status-text {
+  background: #b88a00;
+}
+#BetterNavigatorStatus.Cached:hover {
+  background: #d49f00;
+}
+#BetterNavigatorStatus.Cached:focus-visible {
+  outline: 3px solid #c79600;
+}
 #BetterNavigatorStatus.Draft {
   background: #e6674b;
 }
