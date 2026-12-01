@@ -179,6 +179,9 @@ class BetterNavigatorExtension extends Extension
         }
 
         $url = $this->cachedURL();
+        if (!$url) {
+            return $this->owner->httpError(404);
+        }
         // Build as an anonymous visitor on the live stage, as the static publisher's queue would
         Member::actAs(null, function () use ($url) {
             Versioned::withVersionedMode(function () use ($url) {
@@ -215,12 +218,21 @@ class BetterNavigatorExtension extends Extension
     }
 
     /**
-     * URL the static cache serves this page from: the live URL without a stage parameter
-     * @return string
+     * URL the static cache serves this page from: the published page's URL, without a stage parameter.
+     * Read on the live stage, because in draft mode page links carry ?stage=Stage (which has no cache file)
+     * and a renamed draft's URL isn't the published one.
+     * @return string|null Null if the page isn't published
      */
     private function cachedURL()
     {
-        return $this->owner->dataRecord->AbsoluteLink();
+        $id = $this->owner->dataRecord->ID;
+
+        return Versioned::withVersionedMode(function () use ($id) {
+            Versioned::set_stage(Versioned::LIVE);
+            $live = SiteTree::get()->byID($id);
+
+            return $live ? $live->AbsoluteLink() : null;
+        });
     }
 
     /**
@@ -236,8 +248,12 @@ class BetterNavigatorExtension extends Extension
         if (!method_exists($publisher, 'getDestPath')) {
             return false;
         }
+        $url = $this->cachedURL();
+        if (!$url) {
+            return false;
+        }
         $path = \SilverStripe\StaticPublishQueue\URLtoPath(
-            $this->cachedURL(),
+            $url,
             BASE_URL,
             Config::inst()->get('SilverStripe\\StaticPublishQueue\\Publisher\\FilesystemPublisher', 'domain_based_caching')
         );
