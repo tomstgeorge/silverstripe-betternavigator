@@ -88,6 +88,15 @@ class BetterNavigatorExtension extends Extension
         // Known issue: if $result is a Controller then BetterNavigator won't be rendered.
         // See https://github.com/jonom/silverstripe-betternavigator/issues/47#issuecomment-682120739
 
+        // Actions that return an array are rendered by Controller::handleAction, which runs after this hook.
+        // Render them here (as the controller would) so there's HTML to inject into. Only done when the
+        // navigator will be shown, so other array results are left for the controller to handle.
+        if (is_array($result) && $this->owner instanceof Controller
+            && ($this->isStaticBuild() ? $this->owner->showBetterNavigator() : $this->shouldDisplay())
+        ) {
+            $result = $this->owner->getViewer($action)->process($this->owner->customise($result));
+        }
+
         // Check that we're dealing with HTML
         $isHtmlResponse = $result instanceof DBHTMLText ||
             $result instanceof HTTPResponse && strpos($result->getHeader('content-type'), 'text/html') !== false;
