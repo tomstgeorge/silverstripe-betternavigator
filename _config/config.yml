@@ -8,3 +8,10 @@ SilverStripe\Admin\LeftAndMain:
 SilverStripe\CMS\Controllers\ContentController:
   extensions:
     - JonoM\BetterNavigator\Extension\BetterNavigatorExtension
+---
+Name: betternavigator-routes
+After: 'framework/routes#coreroutes'
+---
+SilverStripe\Control\Director:
+  rules:
+    '_betternavigator': 'JonoM\BetterNavigator\Control\BetterNavigatorController'

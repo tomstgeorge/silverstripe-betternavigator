@@ -2,6 +2,7 @@
 
 namespace JonoM\BetterNavigator\Extension;
 
+use JonoM\BetterNavigator\Control\BetterNavigatorController;
 use SilverStripe\Admin\Navigator\SilverStripeNavigator;
 use SilverStripe\CMS\Model\SiteTree;
 use SilverStripe\Control\Controller;
@@ -38,7 +39,7 @@ class BetterNavigatorExtension extends Extension
     /**
      * Allow the navigator to be added to statically published pages (e.g. silverstripe/staticpublishqueue).
      * When a static build is detected a small loader script is injected instead of the navigator.
-     * The loader fetches the real navigator for the current viewer from the betternavigator action.
+     * The loader fetches the real navigator for the current viewer from BetterNavigatorController.
      * @config
      * @var bool
      */
@@ -59,11 +60,6 @@ class BetterNavigatorExtension extends Extension
      * @var string
      */
     private static $static_publisher_user_agent = 'silverstripe/staticpublishqueue';
-
-    private static $allowed_actions = [
-        'betternavigator',
-        'betternavigatorregeneratecache',
-    ];
 
     /**
      * Static publisher service and extension (silverstripe/staticpublishqueue), referenced by name
@@ -137,11 +133,12 @@ class BetterNavigatorExtension extends Extension
     /**
      * Returns the navigator for the current viewer as JSON, for pages that were served from a static cache.
      * Responds with 204 and no body if the viewer shouldn't see the navigator.
+     * Served by BetterNavigatorController (_betternavigator/{PageID}), not as an action on the page.
      *
      * @param HTTPRequest $request
      * @return HTTPResponse
      */
-    public function betternavigator(HTTPRequest $request)
+    public function betterNavigatorFragment(HTTPRequest $request)
     {
         $response = HTTPResponse::create();
         // The response depends on who is logged in, so it must never be cached
@@ -169,11 +166,12 @@ class BetterNavigatorExtension extends Extension
     /**
      * Rebuilds the static cache file for this page, then shows the cached copy.
      * Needs edit permission on the page and a valid security token.
+     * Served by BetterNavigatorController (_betternavigator/{PageID}/regeneratecache).
      *
      * @param HTTPRequest $request
      * @return HTTPResponse
      */
-    public function betternavigatorregeneratecache(HTTPRequest $request)
+    public function betterNavigatorRegenerateCache(HTTPRequest $request)
     {
         $page = $this->owner->dataRecord;
         if (!$this->isCacheable() || !$page->canEdit() || !SecurityToken::inst()->checkRequest($request)) {
@@ -190,6 +188,19 @@ class BetterNavigatorExtension extends Extension
         });
 
         return $this->owner->redirect($url);
+    }
+
+    /**
+     * BetterNavigatorController's URL for this page
+     * @return string
+     */
+    private function navigatorRoute()
+    {
+        return Controller::join_links(
+            Director::baseURL(),
+            BetterNavigatorController::config()->get('url_segment'),
+            $this->owner->dataRecord->ID
+        );
     }
 
     /**
@@ -259,7 +270,7 @@ class BetterNavigatorExtension extends Extension
     {
         $bnModule = ModuleLoader::getModule('jonom/silverstripe-betternavigator');
         $loaderUrl = $bnModule->getResource('javascript/betternavigator-static.js')->getURL();
-        $fragmentUrl = Controller::join_links($this->owner->Link(), 'betternavigator', '?cached=1');
+        $fragmentUrl = Controller::join_links($this->navigatorRoute(), '?cached=1');
 
         return sprintf(
             '<script src="%s" data-better-navigator-url="%s" async></script>',
@@ -365,7 +376,7 @@ class BetterNavigatorExtension extends Extension
             'CachedLink' => !$cached && $this->hasCachedCopy() ? $this->cachedURL() : null,
             'RegenerateCacheLink' => $this->isCacheable() && $this->owner->dataRecord->canEdit()
                 ? SecurityToken::inst()->addToUrl(
-                    Controller::join_links($this->owner->Link(), 'betternavigatorregeneratecache')
+                    Controller::join_links($this->navigatorRoute(), 'regeneratecache')
                 )
                 : null,
             'Mode' => Director::get_environment_type(),

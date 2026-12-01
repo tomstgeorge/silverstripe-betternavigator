@@ -2,8 +2,8 @@
  * Adds BetterNavigator to statically published pages.
  *
  * The static build can't know who is viewing the page, so it only contains a script tag for this file.
- * The tag's data-better-navigator-url attribute points at the betternavigator action, which returns the
- * navigator for the current viewer (or 204 for anonymous visitors).
+ * The tag's data-better-navigator-url attribute points at BetterNavigatorController (_betternavigator/{PageID}),
+ * which returns the navigator for the current viewer (or 204 for anonymous visitors).
  */
 (function () {
     var loader = document.currentScript || document.querySelector('script[data-better-navigator-url]');
